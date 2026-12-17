@@ -1,7 +1,6 @@
 /**
  * Authentification simulée par SMS.
- * Pour brancher un vrai fournisseur plus tard : authService.setProvider({ requestCode, verifyCode }).
- * Aucun code ni secret n'est écrit dans la console.
+ * Vrai fournisseur plus tard : authService.setProvider({ requestCode, verifyCode }).
  */
 import { CONFIG } from '../config';
 
@@ -20,10 +19,19 @@ export const authService = {
     this.provider = provider;
   },
 
+  /** Identifiant unique d'un vendeur : le même partout (compte, annonces, avis). */
+  userIdFor(phone) {
+    return `user-${cleanPhone(phone)}`;
+  },
+
+  buildAvatar(name) {
+    return `https://ui-avatars.com/api/?name=${encodeURIComponent(name || 'Mpampiasa')}&background=00C0FF&color=06222d`;
+  },
+
   getExistingUser(phone) {
     try {
       const all = JSON.parse(localStorage.getItem('tsena_mada_users') || '[]');
-      return all.find((u) => cleanPhone(u.phone) === cleanPhone(phone)) || null;
+      return (Array.isArray(all) ? all : []).find((u) => cleanPhone(u.phone) === cleanPhone(phone)) || null;
     } catch (err) {
       return null;
     }
@@ -35,13 +43,10 @@ export const authService = {
     const key = `tsena_sms_${cleanPhone(phone)}_${today()}`;
     const count = Number(localStorage.getItem(key) || 0);
     if (count >= CONFIG.maxSmsPerPhonePerDay) {
-      throw new Error('Trahinana ny isan\'ny code azo angatahana androany.');
+      throw new Error("Trahinana ny isan'ny code azo angatahana androany.");
     }
     localStorage.setItem(key, String(count + 1));
-
-    return new Promise((resolve) => {
-      setTimeout(() => resolve({ success: true, provider: CONFIG.smsProvider }), 700);
-    });
+    return new Promise((resolve) => setTimeout(() => resolve({ success: true, provider: CONFIG.smsProvider }), 500));
   },
 
   async verifyCode(phone, code) {
@@ -49,34 +54,33 @@ export const authService = {
 
     return new Promise((resolve, reject) => {
       setTimeout(() => {
-        if (String(code).replace(/\D/g, '').length !== 6) {
-          reject(new Error('Code tsy misy'));
+        if (String(code).trim() !== CONFIG.demoCode) {
+          reject(new Error('Code tsy marina'));
           return;
         }
         const existing = this.getExistingUser(phone);
         const isAdmin = cleanPhone(phone) === cleanPhone(CONFIG.adminPhone);
-        const rawName = existing?.name || 'Mpampiasa';
+        const name = existing?.name || 'Mpampiasa';
         resolve({
-          id: existing?.id || `user-${cleanPhone(phone)}`,
-          name: rawName,
+          id: this.userIdFor(phone),
+          name,
           phone,
           location: existing?.location || 'Antananarivo',
-          avatar: `https://ui-avatars.com/api/?name=${encodeURIComponent(rawName)}&background=00C0FF&color=fff`,
-          role: isAdmin ? 'admin' : existing?.role || 'seller',
-          verified: isAdmin || Boolean(existing?.verified),
+          avatar: existing?.avatar || this.buildAvatar(name),
+          role: isAdmin ? 'admin' : 'seller', // ne jamais faire confiance au rôle stocké
+          verified: true, // le numéro vient d'être vérifié par SMS
           mainCategory: existing?.mainCategory || '',
           rulesAccepted: Boolean(existing?.rulesAccepted),
           rating: existing?.rating || 5,
           followers: existing?.followers || 0,
           createdAt: existing?.createdAt || Date.now()
         });
-      }, 700);
+      }, 500);
     });
   },
 
   buildSellerName(category, city) {
     const short = categoryShortNames[category] || 'Mpivarotra';
-    const place = String(city || '').trim() || 'Madagasikara';
-    return `Rabe ${short} - ${place}`;
+    return `Rabe ${short} - ${String(city || '').trim() || 'Madagasikara'}`;
   }
 };

@@ -1,33 +1,29 @@
 /**
  * Configuration publique de TSENA MADA (mode simulation locale).
- * Aucun secret n'est stocké ici : lors du branchement d'un vrai fournisseur SMS
- * ou Mobile Money, les clés iront dans un fichier .env non versionné.
+ * Aucun secret ici : les clés Supabase / SMS / Mobile Money iront dans .env (non versionné).
  */
 export const CONFIG = {
   appName: 'TSENA MADA',
   accent: '#00c0ff',
-  smsProvider: 'demo', // 'demo' | 'supabase' | autre fournisseur plus tard
+  smsProvider: 'demo', // 'demo' | 'supabase'
   demoCode: '123456',
-  adminPhone: '0340000000',
+  adminPhone: '0340000000', // DÉMO UNIQUEMENT : le rôle admin devra venir du serveur (Supabase)
   maxImages: 5,
-  maxImageSize: 1024,
-  imageQuality: 0.78,
+  maxImageSize: 800,   // px, plus petit = moins de saturation de localStorage
+  imageQuality: 0.7,
   maxListingsPerDay: 10,
   maxSmsPerPhonePerDay: 5,
   premium: { min: 2000, max: 5000, days: 7 },
   badge: { price: 10000, days: 30 },
-  firstListingReviewsRequired: 5,
   autoReportThreshold: 3,
   paymentMethods: ['MVola', 'Orange Money', 'Airtel Money']
 };
 
-/** Mots déclenchant une quarantaine automatique à la publication. */
 export const FORBIDDEN_WORDS = [
   'vola mialoha', 'escroc', 'arnaque', 'sandoka', 'halatra',
   'fitaovam-piadiana', 'zava-mahadomelina', 'phishing'
 ];
 
-/** prix d'une annonce premium selon l'option choisie, 7 jours. */
 export const PREMIUM_PLANS = [
   { id: 'basic', price: 2000, label: 'Premium tsotra' },
   { id: 'plus', price: 3500, label: 'Premium miakatra' },
