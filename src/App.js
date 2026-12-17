@@ -1,0 +1,115 @@
+import { useState, useEffect } from 'react';
+import { Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
+import { WifiOff, Lock } from 'lucide-react';
+import BottomNav from './components/BottomNav';
+import HomeFeed from './pages/HomeFeed';
+import SearchPage from './pages/SearchPage';
+import CreateListingPage from './pages/CreateListingPage';
+import NotificationsPage from './pages/NotificationsPage';
+import ProfilePage from './pages/ProfilePage';
+import ListingDetailPage from './pages/ListingDetailPage';
+import SellerProfilePage from './pages/SellerProfilePage';
+import VerifyPhoneScreen from './pages/VerifyPhoneScreen';
+import { STORAGE_KEYS, CONFIG } from './config';
+import { dataService } from './services/dataService';
+
+function App() {
+  const [user, setUser] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [online, setOnline] = useState(navigator.onLine !== false);
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
+
+  useEffect(() => {
+    try {
+      const storedUser = localStorage.getItem(STORAGE_KEYS.user);
+      if (storedUser) setUser(JSON.parse(storedUser));
+    } catch (err) {
+      localStorage.removeItem(STORAGE_KEYS.user);
+    }
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    const onOnline = () => setOnline(true);
+    const onOffline = () => setOnline(false);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, []);
+
+  const handleLogin = (userData) => {
+    const saved = dataService.saveUser(userData);
+    const next = saved || userData;
+    setUser(next);
+    navigate(next.role === 'admin' ? '/admin' : '/');
+  };
+
+  const handleUserUpdate = (patch) => {
+    const updated = { ...user, ...patch };
+    const saved = dataService.saveUser(updated);
+    setUser(saved || updated);
+  };
+
+  const handleLogout = () => {
+    setUser(null);
+    localStorage.removeItem(STORAGE_KEYS.user);
+    navigate('/');
+  };
+
+  if (loading) {
+    return (
+      <div className="splash-screen">
+        <img src="/logo_officiel.png" alt={CONFIG.appName} />
+        <div className="splash-title">{CONFIG.appName}</div>
+      </div>
+    );
+  }
+
+  const needAccount = (element, reason) =>
+    user ? element : <VerifyPhoneScreen onLogin={handleLogin} onGuest={() => navigate('/')} reason={reason} />;
+
+  return (
+    <div className="app-container">
+      {!online && (
+        <div className="offline-banner" role="status">
+          <WifiOff size={16} />
+          <span>Tsy misy fifandraisana Internet. Haseho ny annonce voatahiry eto amin'ny finday.</span>
+        </div>
+      )}
+      <Routes>
+        <Route path="/" element={<HomeFeed user={user} />} />
+        <Route path="/search" element={<SearchPage />} />
+        <Route path="/listing/:id" element={<ListingDetailPage user={user} />} />
+        <Route path="/seller/:sellerId" element={<SellerProfilePage user={user} />} />
+        <Route path="/login" element={user ? <Navigate to="/" replace /> : <VerifyPhoneScreen onLogin={handleLogin} onGuest={() => navigate('/')} />} />
+        <Route path="/create" element={needAccount(<CreateListingPage user={user} />, 'Mila compte vao mametraka annonce.')} />
+        <Route path="/notifications" element={needAccount(<NotificationsPage user={user} />, 'Mila compte vao mahita fampahafantarana.')} />
+        <Route path="/profile" element={needAccount(
+          <ProfilePage user={user} onLogout={handleLogout} onUserUpdate={handleUserUpdate} />,
+          'Mila compte vao mahita ny profil.'
+        )} />
+        <Route
+          path="/admin"
+          element={user?.role === 'admin'
+            ? <div className="empty-state"><h3>Tonton'ny mpitantana</h3><p>Hoferana amin'ny dingana manaraka.</p></div>
+            : (
+              <div className="access-denied">
+                <Lock size={34} />
+                <h2>Fidirana voarara</h2>
+                <p>Iringan'ny mpitantana ihany ity pejy ity.</p>
+                <button type="button" className="primary-btn" onClick={() => navigate('/')}>Miverina</button>
+              </div>
+            )}
+        />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+      {pathname !== '/login' && <BottomNav user={user} />}
+    </div>
+  );
+}
+
+export default App;
