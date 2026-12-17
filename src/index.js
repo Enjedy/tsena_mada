@@ -2,10 +2,11 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import './index.css';
+import './fb-theme.css';
 import App from './App';
 
 // Service worker : cache des pages principales pour l'usage hors connexion.
-if ('serviceWorker' in navigator) {
+if ('serviceWorker' in navigator && process.env.NODE_ENV === 'production') {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register(`${process.env.PUBLIC_URL || ''}/sw.js`)
       .then((registration) => {
@@ -20,9 +21,7 @@ if ('serviceWorker' in navigator) {
           }
         });
       })
-      .catch((registrationError) => {
-        console.warn('SW registration failed: ', registrationError);
-      });
+      .catch((err) => console.warn('SW registration failed: ', err));
   });
 }
 

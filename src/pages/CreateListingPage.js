@@ -395,3 +395,4 @@ export default function CreateListingPage({ user }) {
     </div>
   );
 }
+

@@ -1,7 +1,7 @@
 import { lazy, Suspense, useState, useEffect } from 'react';
 import { Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
 import { WifiOff, Lock } from 'lucide-react';
-import BottomNav from './components/BottomNav';
+import TopBar from './components/TopBar';
 import HomeFeed from './pages/HomeFeed';
 import SearchPage from './pages/SearchPage';
 import CreateListingPage from './pages/CreateListingPage';
@@ -84,6 +84,7 @@ function App() {
 
   return (
     <div className="app-container">
+      {pathname !== '/login' && <TopBar user={user} />}
       {!online && (
         <div className="offline-banner" role="status">
           <WifiOff size={16} />
@@ -119,7 +120,6 @@ function App() {
         />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
-      {pathname !== '/login' && <BottomNav user={user} />}
     </div>
   );
 }
