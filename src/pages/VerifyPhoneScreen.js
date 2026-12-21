@@ -1,88 +1,56 @@
-import { useState } from 'react';
-import { ShieldCheck } from 'lucide-react';
+﻿import { useState } from 'react';
+import { ShieldCheck, LogIn, UserPlus } from 'lucide-react';
 import { authService } from '../services/authService';
-import { CATEGORIES, CITIES, categoryLabel } from '../constants';
+import { CITIES } from '../constants';
 
-/** Écran de connexion/inscription par numéro de téléphone (mode simulation). */
-export default function VerifyPhoneScreen({ onLogin, onGuest, reason }) {
-  const [phone, setPhone] = useState('');
-  const [code, setCode] = useState('');
-  const [step, setStep] = useState('phone');
-  const [error, setError] = useState('');
-  const [sending, setSending] = useState(false);
-  const [verifying, setVerifying] = useState(false);
-  const [pendingUser, setPendingUser] = useState(null);
-  const [profile, setProfile] = useState({
-    location: 'Antananarivo',
-    mainCategory: '',
-    rulesAccepted: false
+export default function VerifyPhoneScreen({ onAuth, onGuest, reason }) {
+  const [mode, setMode] = useState('login'); // login | signup
+  const [form, setForm] = useState({
+    name: '',
+    phone: '',
+    email: '',
+    password: '',
+    city: 'Antananarivo'
   });
+  const [error, setError] = useState('');
+  const [info, setInfo] = useState('');
+  const [loading, setLoading] = useState(false);
 
-  const generatedName = authService.buildSellerName(profile.mainCategory, profile.location);
+  const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
 
-  async function sendCode(e) {
+  async function handleSubmit(e) {
     e.preventDefault();
-    const cleaned = phone.trim();
-    if (!cleaned) {
-      setError('Ampidiro ny laharana finday');
-      return;
-    }
-    setSending(true);
     setError('');
+    setInfo('');
+    setLoading(true);
     try {
-      await authService.requestCode(cleaned);
-      setStep('code');
-    } catch (err) {
-      setError(err.message || 'Nisy olana rehefa nandefa code');
-    } finally {
-      setSending(false);
-    }
-  }
-
-  async function verifyCode(e) {
-    e.preventDefault();
-    if (!code.trim() || code.length !== 6) {
-      setError('Ampidiro code 6 isa');
-      return;
-    }
-    setVerifying(true);
-    setError('');
-    try {
-      const cleaned = phone.trim();
-      const existing = Boolean(authService.getExistingUser(cleaned));
-      const userData = await authService.verifyCode(cleaned, code.trim());
-      if (existing || userData.role === 'admin') {
-        onLogin(userData);
-        return;
+      if (!authService.supabaseConfigured) {
+        throw new Error("Supabase tsy voa-configure. Ampidiro ny REACT_APP_SUPABASE_URL sy REACT_APP_SUPABASE_ANON_KEY ao amin'ny .env.local.");
       }
-      // Nouveau compte : on demande les informations avant de l'enregistrer.
-      setPendingUser({ ...userData, verified: true });
-      setStep('profile');
+      if (mode === 'signup') {
+        if (!form.name.trim()) throw new Error('Ampidiro ny anarana.');
+        if (!form.phone.trim()) throw new Error('Ampidiro ny laharana finday.');
+        if (!form.email.trim()) throw new Error('Ampidiro ny e-mail.');
+        if (form.password.length < 6) throw new Error('Ny tenimiafina dia tokony 6 litera farafahakeliny.');
+        const { data } = await authService.signUp(form);
+        if (data?.session) {
+          await onAuth?.(data.user);
+        } else {
+          // Email confirmation enabled
+          setInfo('Vita ny fisoratana anarana. Jereo ny e-mail-nao raha mila fanamafisana, dia midira.');
+          setMode('login');
+        }
+      } else {
+        if (!form.email.trim()) throw new Error('Ampidiro ny e-mail.');
+        if (!form.password) throw new Error('Ampidiro ny tenimiafina.');
+        const { data } = await authService.signIn(form.email, form.password);
+        await onAuth?.(data.user);
+      }
     } catch (err) {
-      setError(err.message || 'Code tsy marina');
+      setError(err.message || 'Nisy olana.');
     } finally {
-      setVerifying(false);
+      setLoading(false);
     }
-  }
-
-  function createAccount(e) {
-    e.preventDefault();
-    if (!profile.mainCategory) {
-      setError('Mifidiana sokajy lehibe.');
-      return;
-    }
-    if (!profile.rulesAccepted) {
-      setError('Manaiky ny fitsipika vao afaka mamorona compte.');
-      return;
-    }
-    onLogin({
-      ...pendingUser,
-      name: generatedName,
-      location: profile.location,
-      mainCategory: profile.mainCategory,
-      rulesAccepted: true,
-      verified: true
-    });
   }
 
   return (
@@ -91,113 +59,52 @@ export default function VerifyPhoneScreen({ onLogin, onGuest, reason }) {
         <div className="auth-brand">
           <img src="/logo_officiel.png" alt="TSENA MADA" />
           <h1>TSENA MADA</h1>
-          <p>Mivarotra sy mametraka annonce eto Madagasikara</p>
+          <p>Mivarotra sy mividy eto Madagasikara</p>
         </div>
 
         {reason && <div className="auth-reason">{reason}</div>}
-        {error && step === 'profile' && <p className="auth-error">{error}</p>}
+        {error && <p className="auth-error">{error}</p>}
+        {info && <p className="auth-hint" style={{ color: 'var(--ok)', fontWeight: 600 }}>{info}</p>}
 
-        {step === 'phone' && (
-          <form onSubmit={sendCode} className="auth-form">
-            <label className="auth-label" htmlFor="phone">Laharana finday</label>
-            <input
-              id="phone"
-              className="auth-input"
-              type="tel"
-              inputMode="tel"
-              placeholder="034 00 000 00"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-            />
-            <p className="auth-hint">Handefa code fanamarinana SMS izahay.</p>
-            {error && <p className="auth-error">{error}</p>}
-            <button type="submit" className="auth-primary" disabled={sending}>
-              {sending ? 'Mandefa...' : 'Mahazo code'}
-            </button>
-          </form>
-        )}
+        <div className="profile-tabs" style={{ marginBottom: 4 }}>
+          <button type="button" className={mode === 'login' ? 'active' : ''} onClick={() => { setMode('login'); setError(''); }}>
+            <LogIn size={15} /> Hiditra
+          </button>
+          <button type="button" className={mode === 'signup' ? 'active' : ''} onClick={() => { setMode('signup'); setError(''); }}>
+            <UserPlus size={15} /> Hisoratra
+          </button>
+        </div>
 
-        {step === 'code' && (
-          <form onSubmit={verifyCode} className="auth-form">
-            <label className="auth-label" htmlFor="code">Code fanamarinana</label>
-            <p className="auth-hint">Ampidiro ny code 6 isa nalefa tamin'ny {phone}</p>
-            <input
-              id="code"
-              className="auth-input auth-code-input"
-              type="text"
-              inputMode="numeric"
-              maxLength={6}
-              placeholder="123456"
-              value={code}
-              onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-            />
-            <p className="auth-hint">Fitsapana: ampidiro isa 6, ohatra 123456.</p>
-            {error && <p className="auth-error">{error}</p>}
-            <button type="submit" className="auth-primary" disabled={verifying}>
-              {verifying ? 'Manamarina...' : 'Hiditra'}
-            </button>
-            <button
-              type="button"
-              className="auth-link"
-              onClick={() => { setStep('phone'); setCode(''); setError(''); }}
-            >
-              Hanova laharana
-            </button>
-          </form>
-        )}
+        <form onSubmit={handleSubmit} className="auth-form">
+          {mode === 'signup' && (
+            <>
+              <label className="auth-label" htmlFor="name">Anarana</label>
+              <input id="name" className="auth-input" value={form.name} onChange={(e) => set('name', e.target.value)} placeholder="Ohatra: Rabe Jean" />
 
-        {step === 'profile' && (
-          <form onSubmit={createAccount} className="auth-form">
-            <h2 className="auth-section-title">Fisoratana anarana</h2>
-            <p className="auth-hint">Efa voamarina ny laharanao. Fenoy ireto vao afaka mamoaka annonce.</p>
+              <label className="auth-label" htmlFor="phone">Laharana finday</label>
+              <input id="phone" className="auth-input" type="tel" value={form.phone} onChange={(e) => set('phone', e.target.value)} placeholder="034 00 000 00" />
 
-            <div className="generated-name">
-              <span>Anaranao ao amin'ny TSENA MADA</span>
-              <strong>{generatedName}</strong>
-              <small>Hoforonina araka ny sokajy sy ny tanànanao.</small>
-            </div>
+              <label className="auth-label" htmlFor="city">Tanàna</label>
+              <select id="city" className="auth-input" value={form.city} onChange={(e) => set('city', e.target.value)}>
+                {CITIES.map((c) => <option key={c} value={c}>{c}</option>)}
+              </select>
+            </>
+          )}
 
-            <label className="auth-label" htmlFor="profile-city">Tanàna</label>
-            <select
-              id="profile-city"
-              className="auth-input"
-              value={profile.location}
-              onChange={(e) => setProfile((p) => ({ ...p, location: e.target.value }))}
-            >
-              {CITIES.map((city) => <option key={city} value={city}>{city}</option>)}
-            </select>
+          <label className="auth-label" htmlFor="email">E-mail</label>
+          <input id="email" className="auth-input" type="email" value={form.email} onChange={(e) => set('email', e.target.value)} placeholder="ohatra@mail.com" autoComplete="email" />
 
-            <label className="auth-label" htmlFor="profile-category">Sokajy lehibe</label>
-            <select
-              id="profile-category"
-              className="auth-input"
-              value={profile.mainCategory}
-              onChange={(e) => setProfile((p) => ({ ...p, mainCategory: e.target.value }))}
-            >
-              <option value="">Mifidiana sokajy</option>
-              {CATEGORIES.map((cat) => <option key={cat.id} value={cat.id}>{cat.label}</option>)}
-            </select>
-            <p className="auth-hint">
-              Sokajinao lehibe: {profile.mainCategory ? categoryLabel(profile.mainCategory) : 'mbola tsy voafidy'}.
-              Hanova azy amin'ny fangatahana amin'ny mpitantana any aoriana.
-            </p>
+          <label className="auth-label" htmlFor="password">Tenimiafina</label>
+          <input id="password" className="auth-input" type="password" value={form.password} onChange={(e) => set('password', e.target.value)} placeholder="Farafahakeliny 6 litera" autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} />
 
-            <label className="rules-check auth-rules">
-              <input
-                type="checkbox"
-                checked={profile.rulesAccepted}
-                onChange={(e) => setProfile((p) => ({ ...p, rulesAccepted: e.target.checked }))}
-              />
-              Manaiky ny fitsipika fampiasana aho
-            </label>
-
-            <button type="submit" className="auth-primary">Mamorona compte</button>
-          </form>
-        )}
+          <button type="submit" className="auth-primary" disabled={loading}>
+            {loading ? 'Mahandrasa...' : mode === 'signup' ? 'Hamorona kaonty' : 'Hiditra'}
+          </button>
+        </form>
 
         {onGuest && (
           <button type="button" className="auth-guest" onClick={onGuest}>
-            <ShieldCheck size={16} /> Mijery annonce fotsiny
+            <ShieldCheck size={16} /> Hijery annonce fotsiny
           </button>
         )}
       </div>

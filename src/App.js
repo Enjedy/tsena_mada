@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState, useEffect } from 'react';
+﻿import { lazy, Suspense, useState, useEffect } from 'react';
 import { Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
 import { WifiOff, Lock } from 'lucide-react';
 import TopBar from './components/TopBar';
@@ -11,10 +11,26 @@ import ListingDetailPage from './pages/ListingDetailPage';
 import SellerProfilePage from './pages/SellerProfilePage';
 import VerifyPhoneScreen from './pages/VerifyPhoneScreen';
 import { CONFIG } from './config';
-import { dataService } from './services/dataService';
+import { authService } from './services/authService';
+import { supabaseConfigured } from './lib/supabase';
 
-// L'administration n'est téléchargée que pour les admins.
 const AdminPage = lazy(() => import('./pages/AdminPage'));
+
+function mapUser(authUser, profile) {
+  if (!authUser && !profile) return null;
+  const name = profile?.name || authUser?.user_metadata?.name || 'Mpampiasa';
+  return {
+    id: profile?.id || authUser?.id,
+    name,
+    phone: profile?.phone || authUser?.user_metadata?.phone || '',
+    email: profile?.email || authUser?.email || '',
+    location: profile?.city || authUser?.user_metadata?.city || 'Antananarivo',
+    city: profile?.city || authUser?.user_metadata?.city || 'Antananarivo',
+    avatar: profile?.avatar || authUser?.user_metadata?.avatar || authService.buildAvatar(name),
+    role: profile?.role || 'user',
+    verified: true
+  };
+}
 
 function App() {
   const [user, setUser] = useState(null);
@@ -24,8 +40,46 @@ function App() {
   const { pathname } = useLocation();
 
   useEffect(() => {
-    setUser(dataService.getCurrentUser());
-    setLoading(false);
+    let mounted = true;
+
+    async function load() {
+      try {
+        if (!supabaseConfigured) {
+          if (mounted) setUser(null);
+          return;
+        }
+        const session = await authService.getSession();
+        const authUser = session?.user || null;
+        if (authUser) {
+          const profile = await authService.getProfile(authUser.id).catch(() => null);
+          if (mounted) setUser(mapUser(authUser, profile));
+        } else if (mounted) {
+          setUser(null);
+        }
+      } catch (err) {
+        console.warn('Session load failed', err);
+        if (mounted) setUser(null);
+      } finally {
+        if (mounted) setLoading(false);
+      }
+    }
+
+    load();
+
+    const { data: sub } = authService.onAuthChange(async (_event, session) => {
+      const authUser = session?.user || null;
+      if (!authUser) {
+        setUser(null);
+        return;
+      }
+      const profile = await authService.getProfile(authUser.id).catch(() => null);
+      setUser(mapUser(authUser, profile));
+    });
+
+    return () => {
+      mounted = false;
+      sub?.subscription?.unsubscribe?.();
+    };
   }, []);
 
   useEffect(() => {
@@ -39,25 +93,33 @@ function App() {
     };
   }, []);
 
-  // Défile en haut à chaque changement de page.
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [pathname]);
 
-  const handleLogin = (userData) => {
-    const saved = dataService.saveUser(userData) || userData;
-    setUser(saved);
-    navigate(saved.role === 'admin' ? '/admin' : '/');
+  const handleAuth = async (authUser) => {
+    try {
+      const profile = await authService.getProfile(authUser.id).catch(() => null);
+      const mapped = mapUser(authUser, profile);
+      setUser(mapped);
+      navigate('/');
+    } catch (err) {
+      console.warn(err);
+      navigate('/');
+    }
   };
 
-  const handleUserUpdate = (patch) => {
-    const updated = { ...user, ...patch };
-    setUser(dataService.saveUser(updated) || updated);
+  const handleUserUpdate = (nextUser) => {
+    setUser((prev) => ({ ...(prev || {}), ...(nextUser || {}) }));
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    try {
+      await authService.signOut();
+    } catch (err) {
+      console.warn(err);
+    }
     setUser(null);
-    dataService.clearCurrentUser();
     navigate('/');
   };
 
@@ -71,24 +133,30 @@ function App() {
   }
 
   const needAccount = (element, reason) =>
-    user ? element : <VerifyPhoneScreen onLogin={handleLogin} onGuest={() => navigate('/')} reason={reason} />;
+    user ? element : <VerifyPhoneScreen onAuth={handleAuth} onGuest={() => navigate('/')} reason={reason} />;
 
   const denied = (
     <div className="access-denied">
       <Lock size={34} />
       <h2>Fidirana voarara</h2>
-      <p>Iringan'ny mpitantana ihany ity pejy ity.</p>
-      <button type="button" className="primary-btn" onClick={() => navigate('/')}>Miverina</button>
+      <p>Ity pejy ity dia tsy misy.</p>
+      <button type="button" className="primary-btn" onClick={() => navigate('/')}>Hiverina</button>
     </div>
   );
 
   return (
     <div className="app-container">
       {pathname !== '/login' && <TopBar user={user} />}
-      {!online && (
+      {!supabaseConfigured && (
         <div className="offline-banner" role="status">
           <WifiOff size={16} />
-          <span>Tsy misy fifandraisana Internet. Haseho ny annonce voatahiry eto amin'ny finday.</span>
+          <span>Supabase tsy voa-configure. Fenoy ny <code>.env.local</code> (REACT_APP_SUPABASE_URL, REACT_APP_SUPABASE_ANON_KEY) dia avereno alefa ny app.</span>
+        </div>
+      )}
+      {supabaseConfigured && !online && (
+        <div className="offline-banner" role="status">
+          <WifiOff size={16} />
+          <span>Tsy misy fifandraisana Internet.</span>
         </div>
       )}
       <Routes>
@@ -98,9 +166,10 @@ function App() {
         <Route path="/seller/:sellerId" element={<SellerProfilePage user={user} />} />
         <Route
           path="/login"
-          element={user ? <Navigate to="/" replace /> : <VerifyPhoneScreen onLogin={handleLogin} onGuest={() => navigate('/')} />}
+          element={user ? <Navigate to="/" replace /> : <VerifyPhoneScreen onAuth={handleAuth} onGuest={() => navigate('/')} />}
         />
         <Route path="/create" element={needAccount(<CreateListingPage user={user} />, 'Mila compte vao mametraka annonce.')} />
+        <Route path="/edit/:id" element={needAccount(<CreateListingPage user={user} editMode />, 'Mila compte vao manova annonce.')} />
         <Route path="/notifications" element={needAccount(<NotificationsPage user={user} />, 'Mila compte vao mahita fampahafantarana.')} />
         <Route
           path="/profile"

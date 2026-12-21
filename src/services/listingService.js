@@ -1,182 +1,210 @@
-import { seedListings } from '../data/seedListings';
+﻿/**
+ * Service annonces/produits via Supabase (PostgreSQL + Storage).
+ * Aucune donnée en dur / pas de localStorage comme base.
+ */
+import { supabase, requireSupabase } from '../lib/supabase';
 import { timeAgo } from '../constants';
 
-const STORAGE_KEY = 'tsena_mada_listings';
-const HIDDEN_FROM_PUBLIC = ['hidden', 'rejected', 'quarantine', 'pending'];
-const PLACEHOLDER = 'https://via.placeholder.com/800x600?text=TSENA+MADA';
-const cleanPhone = (v) => String(v || '').replace(/\D/g, '');
+const BUCKET = 'listing-images';
 
-function isPremiumActive(listing) {
-  if (!listing.isPremium) return false;
-  return !listing.premiumUntil || Date.now() < Number(listing.premiumUntil);
-}
-
-function normalizeListing(listing) {
-  const rawPrice = typeof listing.price === 'number' ? listing.price : Number(String(listing.price || '').replace(/\D/g, '')) || 0;
-  const images = Array.isArray(listing.images) && listing.images.length ? listing.images : [PLACEHOLDER];
-  const createdAt = listing.createdAt || Date.now();
-  const seller = listing.seller && typeof listing.seller === 'object'
-    ? listing.seller
-    : { id: `user-${cleanPhone(listing.phone)}`, name: 'Mpivarotra', phone: listing.phone || '', rating: 5, reviews: 0, verified: false };
-
+function mapListing(row) {
+  if (!row) return null;
+  const profile = row.profiles || row.profile || {};
+  const images = Array.isArray(row.images) && row.images.length
+    ? row.images
+    : (row.image_url ? [row.image_url] : ['https://via.placeholder.com/800x600?text=TSENA+MADA']);
   return {
-    ...listing,
-    price: listing.negotiable ? null : rawPrice,
+    id: row.id,
+    userId: row.user_id,
+    title: row.title || '',
+    description: row.description || '',
+    price: row.price === null || row.price === undefined ? null : Number(row.price),
+    negotiable: Boolean(row.negotiable),
+    location: row.city || row.location || '',
+    city: row.city || row.location || '',
+    category: row.category || 'hafa',
     images,
-    seller,
-    createdAt,
-    time: timeAgo(createdAt),
-    commentsData: Array.isArray(listing.commentsData) ? listing.commentsData : [],
-    likes: Number(listing.likes) || 0,
-    views: Number(listing.views) || 0,
-    isLiked: Boolean(listing.isLiked),
-    isPremium: Boolean(listing.isPremium),
-    status: listing.status || 'approved',
-    reports: Number(listing.reports) || 0,
-    premiumUntil: listing.premiumUntil || null,
-    premiumPlan: listing.premiumPlan || null
+    image_url: row.image_url || images[0] || null,
+    phone: row.phone || profile.phone || '',
+    status: row.status || 'approved',
+    createdAt: row.created_at ? new Date(row.created_at).getTime() : Date.now(),
+    time: timeAgo(row.created_at || Date.now()),
+    isPremium: false,
+    likes: 0,
+    views: 0,
+    commentsData: [],
+    seller: {
+      id: row.user_id,
+      name: profile.name || 'Mpampiasa',
+      phone: row.phone || profile.phone || '',
+      avatar: profile.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(profile.name || 'M')}&background=1877f2&color=fff`,
+      location: profile.city || '',
+      rating: 5,
+      reviews: 0,
+      verified: true
+    }
   };
 }
 
-function read() {
-  try {
-    const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
-    const source = Array.isArray(parsed) && parsed.length ? parsed : seedListings;
-    return source.map(normalizeListing);
-  } catch (err) {
-    return seedListings.map(normalizeListing);
-  }
-}
-
-function write(listings) {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(listings));
-    return listings;
-  } catch (err) {
-    console.warn('Stockage local plein, annonce non persistée.', err);
-    return null;
-  }
+async function uploadImage(file, userId) {
+  const sb = requireSupabase();
+  const ext = (file.name || 'jpg').split('.').pop() || 'jpg';
+  const path = `${userId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+  const { error } = await sb.storage.from(BUCKET).upload(path, file, { upsert: false, cacheControl: '3600' });
+  if (error) throw error;
+  const { data } = sb.storage.from(BUCKET).getPublicUrl(path);
+  return data.publicUrl;
 }
 
 export const listingService = {
-  getListings() {
-    return read()
-      .filter((l) => !HIDDEN_FROM_PUBLIC.includes(l.status))
-      .map((l) => ({ ...l, isPremium: isPremiumActive(l) }));
-  },
+  async getListings({ q = '', category = '', city = '' } = {}) {
+    const sb = requireSupabase();
+    let query = sb
+      .from('listings')
+      .select('*, profiles:profiles(id,name,phone,city,avatar)')
+      .eq('status', 'approved')
+      .order('created_at', { ascending: false });
 
-  getFeaturedListings() {
-    return this.getListings().sort((a, b) => Number(b.isPremium) - Number(a.isPremium) || b.createdAt - a.createdAt);
-  },
-
-  getAllListings() {
-    return read();
-  },
-
-  getByStatus(...statuses) {
-    return read().filter((l) => statuses.includes(l.status));
-  },
-
-  getListingById(id) {
-    return read().find((l) => String(l.id) === String(id)) || null;
-  },
-
-  getSeller(sellerId) {
-    return read().find((l) => String(l.seller?.id) === String(sellerId))?.seller || null;
-  },
-
-  getSellers() {
-    const seen = new Set();
-    return read()
-      .filter((l) => !HIDDEN_FROM_PUBLIC.includes(l.status) && l.seller && !seen.has(l.seller.id) && seen.add(l.seller.id))
-      .map((l) => l.seller);
-  },
-
-  getMyListings(phone) {
-    const wanted = cleanPhone(phone);
-    return wanted ? read().filter((l) => cleanPhone(l.seller?.phone) === wanted) : [];
-  },
-
-  /** `phone` = numéro du COMPTE ; data.phone = numéro de contact de l'annonce. */
-  async createListing(data, phone) {
-    const listings = read();
-    const nextId = Math.max(0, ...listings.map((l) => Number(l.id) || 0)) + 1;
-    const listing = {
-      id: nextId,
-      title: data.title.trim(),
-      description: data.description.trim(),
-      negotiable: Boolean(data.negotiable),
-      price: Number(String(data.price).replace(/\D/g, '')) || 0,
-      category: data.category,
-      location: data.location,
-      images: data.images.length ? data.images : [PLACEHOLDER],
-      seller: {
-        id: `user-${cleanPhone(phone)}`, // même identifiant que le compte
-        name: data.name || 'Mpampiasa',
-        phone: data.phone || phone,
-        avatar: data.avatar,
-        location: data.location,
-        rating: 5,
-        reviews: 0,
-        verified: Boolean(data.verified)
-      },
-      createdAt: Date.now(),
-      likes: 0, commentsData: [], isLiked: false,
-      isPremium: false, premiumPlan: null, premiumUntil: null,
-      status: data.status || 'approved',
-      reports: 0, views: 0
-    };
-    const persisted = write([listing, ...listings]);
-    return new Promise((resolve, reject) => {
-      setTimeout(() => {
-        if (persisted) resolve(normalizeListing(listing));
-        else reject(new Error('Tsy ampy ny toerana fitahirizana. Mampihena ny sary.'));
-      }, 400);
-    });
-  },
-
-  updateListing(id, updater) {
-    const listings = read().map((l) => (String(l.id) === String(id) ? updater(l) : l));
-    write(listings);
-    return listings;
-  },
-
-  incrementView(id, sessionKey) {
-    const key = `tsena_view_${id}`;
-    try {
-      if (sessionStorage.getItem(key) === sessionKey) return read();
-      sessionStorage.setItem(key, sessionKey);
-    } catch (err) {
-      /* mode privé : on compte quand même */
+    if (category && category !== 'all') query = query.eq('category', category);
+    if (city) query = query.eq('city', city);
+    if (q) {
+      const like = `%${q}%`;
+      query = query.or(`title.ilike.${like},description.ilike.${like},city.ilike.${like}`);
     }
-    return this.updateListing(id, (l) => ({ ...l, views: (l.views || 0) + 1 }));
+
+    const { data, error } = await query;
+    if (error) throw error;
+    return (data || []).map(mapListing);
   },
 
-  setStatus(id, status) {
-    return this.updateListing(id, (l) => ({ ...l, status }));
+  async getFeaturedListings() {
+    const items = await this.getListings();
+    return items;
   },
 
-  markSold(id) {
-    return this.setStatus(id, 'sold');
+  async getListingById(id) {
+    const sb = requireSupabase();
+    const { data, error } = await sb
+      .from('listings')
+      .select('*, profiles:profiles(id,name,phone,city,avatar)')
+      .eq('id', id)
+      .maybeSingle();
+    if (error) throw error;
+    return mapListing(data);
   },
 
-  addReport(id) {
-    return this.updateListing(id, (l) => ({ ...l, reports: (l.reports || 0) + 1 }));
+  async getMyListings(userId) {
+    const sb = requireSupabase();
+    const { data, error } = await sb
+      .from('listings')
+      .select('*, profiles:profiles(id,name,phone,city,avatar)')
+      .eq('user_id', userId)
+      .order('created_at', { ascending: false });
+    if (error) throw error;
+    return (data || []).map(mapListing);
   },
 
-  activatePremium(id, plan, days) {
-    const until = Date.now() + Number(days || 7) * 24 * 60 * 60 * 1000;
-    return this.updateListing(id, (l) => ({ ...l, isPremium: true, premiumPlan: plan || 'basic', premiumUntil: until }));
+  async getListingsBySeller(sellerId) {
+    const sb = requireSupabase();
+    const { data, error } = await sb
+      .from('listings')
+      .select('*, profiles:profiles(id,name,phone,city,avatar)')
+      .eq('user_id', sellerId)
+      .eq('status', 'approved')
+      .order('created_at', { ascending: false });
+    if (error) throw error;
+    return (data || []).map(mapListing);
   },
 
-  removeListing(id) {
-    const listings = read().filter((l) => String(l.id) !== String(id));
-    write(listings);
-    return listings;
+  async getSeller(sellerId) {
+    const sb = requireSupabase();
+    const { data, error } = await sb.from('profiles').select('*').eq('id', sellerId).maybeSingle();
+    if (error) throw error;
+    if (!data) return null;
+    return {
+      id: data.id,
+      name: data.name || 'Mpampiasa',
+      phone: data.phone || '',
+      avatar: data.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(data.name || 'M')}&background=1877f2&color=fff`,
+      location: data.city || '',
+      city: data.city || '',
+      rating: 5,
+      reviews: 0,
+      verified: true
+    };
   },
 
-  findDuplicates(title, sellerPhone) {
-    const clean = String(title || '').trim().toLowerCase();
-    return read().filter((l) => String(l.title || '').trim().toLowerCase() === clean && String(l.seller?.phone) === String(sellerPhone));
+  async createListing(form, user) {
+    const sb = requireSupabase();
+    let imageUrl = null;
+    const images = [];
+
+    if (form.imageFile) {
+      imageUrl = await uploadImage(form.imageFile, user.id);
+      images.push(imageUrl);
+    } else if (Array.isArray(form.images) && form.images.length) {
+      // support URLs déjà prêtes
+      images.push(...form.images);
+      imageUrl = images[0] || null;
+    }
+
+    const payload = {
+      user_id: user.id,
+      title: (form.title || '').trim(),
+      description: (form.description || '').trim(),
+      price: form.negotiable ? 0 : (Number(form.price) || 0),
+      negotiable: Boolean(form.negotiable),
+      city: form.location || form.city || '',
+      category: form.category || 'hafa',
+      image_url: imageUrl,
+      images,
+      phone: form.phone || user.phone || '',
+      status: 'approved'
+    };
+
+    const { data, error } = await sb
+      .from('listings')
+      .insert(payload)
+      .select('*, profiles:profiles(id,name,phone,city,avatar)')
+      .single();
+    if (error) throw error;
+    return mapListing(data);
+  },
+
+  async updateListing(id, form, user) {
+    const sb = requireSupabase();
+    const payload = {
+      title: (form.title || '').trim(),
+      description: (form.description || '').trim(),
+      price: form.negotiable ? 0 : (Number(form.price) || 0),
+      negotiable: Boolean(form.negotiable),
+      city: form.location || form.city || '',
+      category: form.category || 'hafa',
+      phone: form.phone || user.phone || '',
+      updated_at: new Date().toISOString()
+    };
+
+    if (form.imageFile) {
+      const imageUrl = await uploadImage(form.imageFile, user.id);
+      payload.image_url = imageUrl;
+      payload.images = [imageUrl];
+    }
+
+    const { data, error } = await sb
+      .from('listings')
+      .update(payload)
+      .eq('id', id)
+      .eq('user_id', user.id)
+      .select('*, profiles:profiles(id,name,phone,city,avatar)')
+      .single();
+    if (error) throw error;
+    return mapListing(data);
+  },
+
+  async deleteListing(id, userId) {
+    const sb = requireSupabase();
+    const { error } = await sb.from('listings').delete().eq('id', id).eq('user_id', userId);
+    if (error) throw error;
+    return true;
   }
 };
