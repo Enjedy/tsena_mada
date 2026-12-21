@@ -1,4 +1,4 @@
-﻿import { lazy, Suspense, useState, useEffect } from 'react';
+import { lazy, Suspense, useState, useEffect } from 'react';
 import { Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
 import { WifiOff, Lock } from 'lucide-react';
 import TopBar from './components/TopBar';

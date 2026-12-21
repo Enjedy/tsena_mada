@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Service d'authentification Supabase (email + mot de passe).
  */
 import { supabase, requireSupabase, supabaseConfigured } from '../lib/supabase';

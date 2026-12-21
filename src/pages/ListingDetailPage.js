@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, MapPin, ArrowLeft, Image, ShieldCheck, Send, Phone, Search, Pencil, Trash2 } from 'lucide-react';
 import { listingService } from '../services/listingService';

@@ -1,4 +1,4 @@
-﻿import { useState } from 'react';
+import { useState } from 'react';
 import { ShieldCheck, LogIn, UserPlus } from 'lucide-react';
 import { authService } from '../services/authService';
 import { CITIES } from '../constants';

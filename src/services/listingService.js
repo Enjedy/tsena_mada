@@ -1,11 +1,16 @@
-﻿/**
+/**
  * Service annonces/produits via Supabase (PostgreSQL + Storage).
  * Aucune donnée en dur / pas de localStorage comme base.
  */
-import { supabase, requireSupabase } from '../lib/supabase';
+import { requireSupabase } from '../lib/supabase';
 import { timeAgo } from '../constants';
 
 const BUCKET = 'listing-images';
+
+// Fifandraisana mivantana listings.user_id -> profiles (tsy mandalo amin'ny favorites).
+// Ny "!listings_user_id_fkey" no manala ny hadisoana
+// "more than one relationship was found for 'listings' and 'profiles'".
+const LISTING_SELECT = '*, profiles:profiles!listings_user_id_fkey(id,name,phone,city,avatar)';
 
 function mapListing(row) {
   if (!row) return null;
@@ -61,15 +66,19 @@ export const listingService = {
     const sb = requireSupabase();
     let query = sb
       .from('listings')
-      .select('*, profiles:profiles(id,name,phone,city,avatar)')
+      .select(LISTING_SELECT)
       .eq('status', 'approved')
       .order('created_at', { ascending: false });
 
     if (category && category !== 'all') query = query.eq('category', category);
     if (city) query = query.eq('city', city);
     if (q) {
-      const like = `%${q}%`;
-      query = query.or(`title.ilike.${like},description.ilike.${like},city.ilike.${like}`);
+      // Esory ny litera manimba ny sivana .or() (virgule, parenthèses)
+      const safe = q.replace(/[,()%]/g, ' ').trim();
+      if (safe) {
+        const like = `%${safe}%`;
+        query = query.or(`title.ilike.${like},description.ilike.${like},city.ilike.${like}`);
+      }
     }
 
     const { data, error } = await query;
@@ -78,15 +87,14 @@ export const listingService = {
   },
 
   async getFeaturedListings() {
-    const items = await this.getListings();
-    return items;
+    return this.getListings();
   },
 
   async getListingById(id) {
     const sb = requireSupabase();
     const { data, error } = await sb
       .from('listings')
-      .select('*, profiles:profiles(id,name,phone,city,avatar)')
+      .select(LISTING_SELECT)
       .eq('id', id)
       .maybeSingle();
     if (error) throw error;
@@ -97,7 +105,7 @@ export const listingService = {
     const sb = requireSupabase();
     const { data, error } = await sb
       .from('listings')
-      .select('*, profiles:profiles(id,name,phone,city,avatar)')
+      .select(LISTING_SELECT)
       .eq('user_id', userId)
       .order('created_at', { ascending: false });
     if (error) throw error;
@@ -108,7 +116,7 @@ export const listingService = {
     const sb = requireSupabase();
     const { data, error } = await sb
       .from('listings')
-      .select('*, profiles:profiles(id,name,phone,city,avatar)')
+      .select(LISTING_SELECT)
       .eq('user_id', sellerId)
       .eq('status', 'approved')
       .order('created_at', { ascending: false });
@@ -165,7 +173,7 @@ export const listingService = {
     const { data, error } = await sb
       .from('listings')
       .insert(payload)
-      .select('*, profiles:profiles(id,name,phone,city,avatar)')
+      .select(LISTING_SELECT)
       .single();
     if (error) throw error;
     return mapListing(data);
@@ -195,7 +203,7 @@ export const listingService = {
       .update(payload)
       .eq('id', id)
       .eq('user_id', user.id)
-      .select('*, profiles:profiles(id,name,phone,city,avatar)')
+      .select(LISTING_SELECT)
       .single();
     if (error) throw error;
     return mapListing(data);
