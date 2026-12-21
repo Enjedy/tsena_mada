@@ -173,7 +173,7 @@
 .comment-item strong { font-size: .85rem; }
 .comment-form input { background: var(--surface-2); border: 0; }
 
-/* ----- résultats (cartes annonces) ----- */
+/* ----- rï¿½sultats (cartes annonces) ----- */
 .results-list { display: grid; grid-template-columns: 1fr; gap: 12px; width: 100%; }
 .listing-card { border: 0; border-radius: var(--r); box-shadow: var(--shadow); min-width: 0; }
 .listing-card-media { aspect-ratio: 4 / 3; }
