@@ -1,0 +1,15 @@
+{
+  "files": {
+    "main.css": "/tsena_mada/static/css/main.47b793ee.css",
+    "main.js": "/tsena_mada/static/js/main.0aa029ce.js",
+    "static/js/684.d77a407a.chunk.js": "/tsena_mada/static/js/684.d77a407a.chunk.js",
+    "index.html": "/tsena_mada/index.html",
+    "main.47b793ee.css.map": "/tsena_mada/static/css/main.47b793ee.css.map",
+    "main.0aa029ce.js.map": "/tsena_mada/static/js/main.0aa029ce.js.map",
+    "684.d77a407a.chunk.js.map": "/tsena_mada/static/js/684.d77a407a.chunk.js.map"
+  },
+  "entrypoints": [
+    "static/css/main.47b793ee.css",
+    "static/js/main.0aa029ce.js"
+  ]
+}
