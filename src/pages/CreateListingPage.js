@@ -68,8 +68,8 @@ export default function CreateListingPage({ user, editMode = false }) {
       if (!form.title.trim()) next.title = 'Ampidiro ny lohateny.';
       if (!form.category) next.category = 'Mifidiana sokajy.';
       if (form.price === '' || Number(form.price) < 0) next.price = 'Ampidiro ny vidiny (0 raha maimaim-poana).';
-      if (!form.location.trim()) next.location = 'Mifidiana tanàna.';
-      if (!form.description.trim()) next.description = 'Manorata famaritana fohy.';
+      if (!form.location.trim()) next.location = 'Mifidiana tanàna (region).';
+      if (!form.description.trim()) next.description = 'lazao ny mombamomba ilay entana  maidy';
     }
     if (target >= 3) {
       if (!form.phone.trim()) next.phone = 'Ampidiro ny laharana finday.';
@@ -127,7 +127,7 @@ export default function CreateListingPage({ user, editMode = false }) {
             {step === 1 && (
               <section className="form-card">
                 <h2><Camera size={20} /> Sary</h2>
-                <p className="form-hint">Ampidiro sary iray mazava tsara (stoké ao amin'ny Supabase Storage).</p>
+                <p className="form-hint">Ampidiro sary iray mazava tsara .</p>
                 <button type="button" className="upload-zone" onClick={() => fileRef.current?.click()}>
                   <ImagePlus size={34} />
                   <strong>{form.imagePreview ? 'Hanova sary' : 'Manampy sary'}</strong>

@@ -13,7 +13,7 @@ import { dataService } from '../services/dataService';
 const navItems = [
   {
     key: 'home',
-    label: 'An-trano',
+    label: 'Fandraisana',
     icon: Home,
     path: '/'
   },

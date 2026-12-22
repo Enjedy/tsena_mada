@@ -8,8 +8,8 @@ export default function ActionBar({ listing, onLike, onComment, onShare, onRepor
   const actions = [
     { key: 'like', icon: ThumbsUp, label: 'Tiako', active: listing.isLiked, onClick: onLike },
     { key: 'comment', icon: MessageCircle, label: 'Hevitra', onClick: onComment },
-    { key: 'share', icon: Share2, label: 'Zara', onClick: onShare },
-    ...(onReport ? [{ key: 'report', icon: Flag, label: 'Mitaty', onClick: onReport }] : [])
+    { key: 'share', icon: Share2, label: 'Hizara', onClick: onShare },
+    ...(onReport ? [{ key: 'report', icon: Flag, label: 'Hitahiry', onClick: onReport }] : [])
   ];
 
   return (

@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+﻿import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { LogOut, MapPin, Pencil, Plus, ShieldCheck, Trash2 } from 'lucide-react';
+import { MapPin, LogOut, Plus, Pencil, ShieldCheck, Trash2 } from 'lucide-react';
 import { listingService } from '../services/listingService';
 import { authService } from '../services/authService';
 import { CITIES, compactPrice, SAFETY_MESSAGE } from '../constants';
@@ -19,24 +19,20 @@ export default function ProfilePage({ user, onLogout, onUserUpdate }) {
     setForm({ name: user?.name || '', phone: user?.phone || '', city: user?.city || user?.location || 'Antananarivo' });
   }, [user]);
 
-  const userId = user?.id;
-
-  const loadMine = useCallback(async () => {
-    if (!userId) return;
+  async function loadMine() {
+    if (!user?.id) return;
     setLoadingListings(true);
     try {
-      const data = await listingService.getMyListings(userId);
+      const data = await listingService.getMyListings(user.id);
       setMyListings(data);
     } catch (err) {
       console.warn(err);
     } finally {
       setLoadingListings(false);
     }
-  }, [userId]);
+  }
 
-  useEffect(() => {
-    loadMine();
-  }, [loadMine]);
+  useEffect(() => { loadMine(); }, [user?.id]);
 
   async function saveProfile(e) {
     e.preventDefault();
@@ -46,7 +42,6 @@ export default function ProfilePage({ user, onLogout, onUserUpdate }) {
     try {
       const updated = await authService.updateProfile(user.id, { name: form.name.trim(), phone: form.phone.trim(), city: form.city });
       onUserUpdate?.({ ...user, name: updated.name, phone: updated.phone, city: updated.city, location: updated.city, avatar: updated.avatar });
-      setActiveTab('announces');
     } catch (err) {
       setError(err.message || 'Tsy afaka nitahiry.');
     } finally {
@@ -70,7 +65,7 @@ export default function ProfilePage({ user, onLogout, onUserUpdate }) {
       <header className="page-header">
         <div>
           <h1>Ny profil-ko</h1>
-          <span className="page-subtitle">Mitantana ny kaonty sy ny annonce-nao</span>
+          <span className="page-subtitle">Mtantana ny kaonty sy ny annonce-nao</span>
         </div>
         <button type="button" className="icon-btn" onClick={onLogout} title="Hivoaka"><LogOut size={20} /></button>
       </header>
@@ -82,7 +77,7 @@ export default function ProfilePage({ user, onLogout, onUserUpdate }) {
             <div className="seller-hero-info">
               <h2>{user?.name}</h2>
               <p className="seller-location"><MapPin size={14} /> {user?.city || user?.location}</p>
-              <p className="profile-phone">{user?.phone || '—'} {user?.email ? `· ${user.email}` : ''}</p>
+              <p className="profile-phone">{user?.phone || '—'}</p>
               <div className="seller-stats">
                 <div><strong>{myListings.length}</strong><small>Annonce</small></div>
               </div>
@@ -147,7 +142,7 @@ export default function ProfilePage({ user, onLogout, onUserUpdate }) {
         <aside className="desktop-right">
           <div className="sidebar-card">
             <h3>Kaonty</h3>
-            <p className="side-hint">{user?.email}</p>
+            <p className="side-hint">{user?.phone || ''}</p>
             <button type="button" className="secondary-btn full" onClick={() => navigate('/create')}><Plus size={16} /> Mamoaka annonce</button>
             <button type="button" className="logout-btn full" onClick={onLogout}><LogOut size={16} /> Hivoaka</button>
           </div>

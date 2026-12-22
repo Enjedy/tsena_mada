@@ -11,7 +11,7 @@ export const supabase = supabaseConfigured
 
 export function requireSupabase() {
   if (!supabase) {
-    throw new Error("Supabase tsy voa-configure. Fenoy ny .env.local (REACT_APP_SUPABASE_URL sy REACT_APP_SUPABASE_ANON_KEY).");
+    throw new Error("Supa tsy voa-configure. Fenoy ny .env.local (REACT_APP_SUPABASE_URL sy REACT_APP_SUPABASE_ANON_KEY).");
   }
   return supabase;
 }

@@ -79,7 +79,7 @@ export default function HomeFeed({ user }) {
               {user ? <img className="side-avatar" src={user.avatar} alt="" /> : <span className="ico"><User size={18} /></span>}
               <strong>{user ? user.name : 'Hiditra / Hisoratra'}</strong>
             </button>
-            <button type="button" className="sidebar-link active" onClick={() => navigate('/')}><span className="ico"><Home size={18} /></span>An-trano</button>
+            <button type="button" className="sidebar-link active" onClick={() => navigate('/')}><span className="ico"><Home size={18} /></span>Fandraisana</button>
             <button type="button" className="sidebar-link" onClick={() => navigate('/search')}><span className="ico"><Search size={18} /></span>Fikarohana</button>
             <button type="button" className="sidebar-link" onClick={() => navigate('/notifications')}><span className="ico"><Bell size={18} /></span>Fampahafantarana</button>
             <button type="button" className="sidebar-link" onClick={() => navigate('/create')}><span className="ico"><Plus size={18} /></span>Mamoaka annonce</button>
